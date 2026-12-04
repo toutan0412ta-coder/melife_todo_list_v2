@@ -549,7 +549,7 @@ header h1 { font-size:1.05rem;font-weight:700;letter-spacing:0.04em;white-space:
     </div>
   </div>
   <div class="card" id="card-attendance">
-    <div class="card-title">🖼️ 画像</div>
+    <div class="card-title">📅 出勤状況</div>
     <div class="att-tabs" id="att-tabs"></div>
     <div id="att-contents"></div>
   </div>
@@ -628,7 +628,7 @@ header h1 { font-size:1.05rem;font-weight:700;letter-spacing:0.04em;white-space:
       </div>
       <div class="add-room-box" id="add-room-box-extra" style="display:none;">
         <label>🏫 表示専用教室を追加する（教室3〜6）</label>
-        <p>Firestore ドキュメントIDを入力してください。<br>追加した教室は<strong>TODOリストの表示のみ</strong>で、引継ぎ・画像・メモには含まれません。</p>
+        <p>Firestore ドキュメントIDを入力してください。<br>追加した教室は<strong>TODOリストの表示のみ</strong>で、引継ぎ・出勤・メモには含まれません。</p>
         <div class="add-room-input-row"><input type="text" id="add-extra-room-id" placeholder="例: 19001946"><button class="btn btn-teal btn-sm" onclick="addExtraRoomById()">📂 読み込む</button></div>
         <div class="extra-room-list" id="extra-room-list"></div>
       </div>
@@ -830,7 +830,7 @@ async function adminUI(){const p=$('v2-panel');p.replaceChildren();p.style.displ
 // 教室間チャット：連携先がちょうど1件の一般アカウントのみ。
 let chatPeer='',chatUnsub=null,chatGeneration=0,chatReady=false,chatSending=false,chatLastIds='',chatHadSnapshot=false;
 const chatDrafts=new Map();
-let chatEdit=null,chatStamp='',stampLoading=null;const chatStampDrafts=new Map();
+let chatEdit=null,chatStamp='',stampCatalog=null,stampLoading=null;const chatStampDrafts=new Map();
 let chatOpen=false,chatIncoming=[],chatNames=[],chatNamesUnsub=null,chatPeerNamesUnsub=null,chatOwnNames=[],chatPeerNames=[],chatNameReady=false,chatReadIds=new Set(),chatSavedAuthor='';
 function chatStorageKey(kind){return 'melife-chat-v22:'+kind+':'+firebaseConfig.projectId+':'+activeUid+':'+chatPeer;}
 function chatLocalGet(kind){try{return localStorage.getItem(chatStorageKey(kind));}catch(e){return null;}}
@@ -957,55 +957,13 @@ const bundledStampNames=['ok.png','thanks.gif'];
 const stampRevisions=new Map();
 let stampRenderGeneration=0;
 async function stampFetch(url,options={}){const c=new AbortController();const timer=setTimeout(()=>c.abort(),3500);try{return await fetch(url,{...options,signal:c.signal});}finally{clearTimeout(timer);}}
-async function manifestStamps(){try{const url=new URL('./stamp/index.json',document.baseURI);url.searchParams.set('_',String(Date.now()));const r=await stampFetch(url.href,{cache:'no-store'});if(!r.ok)return null;const a=JSON.parse((await r.text()).replace(/^\uFEFF/,''));const list=Array.isArray(a)?a:Array.isArray(a?.stamps)?a.stamps:Array.isArray(a?.files)?a.files:null;if(!list)return null;for(const x of list){if(typeof x==='object'&&x&&validStamp(x.name)&&typeof x.revision==='string')stampRevisions.set(x.name,x.revision);}return {names:list.map(x=>typeof x==='string'?x:x?.name).filter(validStamp),automatic:a?.generatedBy==='melife-stamp-catalog-v1'};}catch(e){console.warn('stamp manifest',e);return null;}}
-// Optional override for custom domains, /docs or a non-default publishing branch.
-// Example: {owner:'example',repo:'melife-todo',folder:'docs/stamp',ref:'main'}
-const STAMP_GITHUB_SOURCE=null;
-let stampApiRetryAfter=0;
-async function githubStamps(){
- if(Date.now()<stampApiRetryAfter)return null;
- try{
-  let cfg=STAMP_GITHUB_SOURCE;
-  if(!cfg){const host=location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);if(!host)return null;const owner=host[1],parts=location.pathname.split('/').filter(Boolean).map(decodeURIComponent);const repo=parts.length&&!/\.html?$/i.test(parts[0])?parts.shift():owner+'.github.io';if(parts.length&&/\.html?$/i.test(parts.at(-1)))parts.pop();cfg={owner,repo,folder:[...parts,'stamp'].join('/')};}
-  const folder=cfg.folder.split('/').filter(Boolean).map(encodeURIComponent).join('/');
-  const url=new URL('https://api.github.com/repos/'+encodeURIComponent(cfg.owner)+'/'+encodeURIComponent(cfg.repo)+'/contents/'+folder);
-  if(cfg.ref)url.searchParams.set('ref',cfg.ref);
-  const r=await stampFetch(url.href,{cache:'no-cache',headers:{Accept:'application/vnd.github+json'}});
-  if(!r.ok){if(r.status===403||r.status===429){const reset=Number(r.headers.get('x-ratelimit-reset'))*1000;const retry=Number(r.headers.get('retry-after'))*1000;stampApiRetryAfter=Math.max(Date.now()+60000,reset||0,Date.now()+(retry||0));}return null;}
-  const a=await r.json();if(!Array.isArray(a))return null;
-  const files=a.filter(x=>x.type==='file'&&validStamp(x.name));
-  for(const x of files)if(typeof x.sha==='string'&&/^[a-f0-9]{40}$/i.test(x.sha))stampRevisions.set(x.name,x.sha);
-  return files.map(x=>x.name);
- }catch(e){console.warn('stamp GitHub API',e);return null;}
-}
+async function manifestStamps(){try{const url=new URL('./stamp/index.json',document.baseURI);url.searchParams.set('_',String(Date.now()));const r=await stampFetch(url.href,{cache:'no-store'});if(!r.ok)return null;const a=JSON.parse((await r.text()).replace(/^\uFEFF/,''));const list=Array.isArray(a)?a:Array.isArray(a?.stamps)?a.stamps:Array.isArray(a?.files)?a.files:null;if(!list)return null;for(const x of list){if(typeof x==='object'&&x&&validStamp(x.name)&&typeof x.revision==='string')stampRevisions.set(x.name,x.revision);}return list.map(x=>typeof x==='string'?x:x?.name).filter(validStamp);}catch(e){console.warn('stamp manifest',e);return null;}}
+async function githubStamps(){const host=location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);if(!host)return null;try{const owner=host[1],parts=location.pathname.split('/').filter(Boolean).map(decodeURIComponent);const repo=parts.length&&!/\.html?$/i.test(parts[0])?parts.shift():owner+'.github.io';if(parts.length&&/\.html?$/i.test(parts.at(-1)))parts.pop();const folder=[...parts,'stamp'].map(encodeURIComponent).join('/');const url='https://api.github.com/repos/'+encodeURIComponent(owner)+'/'+encodeURIComponent(repo)+'/contents/'+folder;const r=await stampFetch(url,{cache:'no-store',headers:{Accept:'application/vnd.github+json'}});if(!r.ok)return null;const a=await r.json();return Array.isArray(a)?a.filter(x=>x.type==='file').map(x=>x.name).filter(validStamp):null;}catch(e){console.warn('stamp GitHub API',e);return null;}}
 async function directoryStamps(){try{const url=new URL('./stamp/',document.baseURI);const r=await stampFetch(url.href,{cache:'no-cache'});if(!r.ok)return null;const page=new DOMParser().parseFromString(await r.text(),'text/html');const names=[];for(const a of page.querySelectorAll('a[href]')){try{const u=new URL(a.getAttribute('href'),url);if(u.origin!==url.origin||!u.pathname.startsWith(url.pathname))continue;const name=decodeURIComponent(u.pathname.slice(url.pathname.length));if(validStamp(name))names.push(name);}catch{}}return names.length?names:null;}catch{return null;}}
-// Load once at startup, reuse briefly, refresh after 60s or on explicit reload.
-const STAMP_CACHE_KEY='melife.stamp.catalog.v2313:'+new URL('./stamp/',document.baseURI).href;
-const STAMP_REFRESH_MS=60000;
-let stampCatalogCache=null,stampCatalogChecked=0;
-function restoreStampCache(){try{const obj=JSON.parse(localStorage.getItem(STAMP_CACHE_KEY)||'null');if(!obj||!Array.isArray(obj.names))return null;for(const [name,rev] of Object.entries(obj.revisions||{}))if(validStamp(name)&&typeof rev==='string')stampRevisions.set(name,rev);return {names:obj.names.filter(validStamp),fallback:true,source:'cache'};}catch{return null;}}
-function rememberStampCatalog(result){try{localStorage.setItem(STAMP_CACHE_KEY,JSON.stringify({names:result.names,revisions:Object.fromEntries(result.names.filter(n=>stampRevisions.has(n)).map(n=>[n,stampRevisions.get(n)]))}));}catch{}}
-async function fetchStampCatalog(force=false){
- if(stampLoading)return stampLoading;
- if(!force&&stampCatalogCache&&Date.now()-stampCatalogChecked<STAMP_REFRESH_MS)return stampCatalogCache;
- stampLoading=(async()=>{
-  // A fresh repository directory listing is preferred. Fetch the published manifest in parallel as a fallback.
-  const [manifest,github]=await Promise.all([manifestStamps(),githubStamps()]);
-  let names,source,fallback=false;
-  if(github!==null){names=github;source='github';}
-  else if(manifest?.automatic){names=manifest.names;source='manifest';}
-  else {const directory=await directoryStamps();if(directory!==null){names=directory;source='directory';}
-   else if(manifest!==null){const cached=stampCatalogCache||restoreStampCache();names=[...manifest.names,...(cached?.names||[])];source='manifest';fallback=true;}
-   else {const cached=stampCatalogCache||restoreStampCache();names=cached?.names||bundledStampNames;source=cached?'cache':'bundled';fallback=true;}}
-  const result={names:[...new Set(names.filter(validStamp))].sort((a,b)=>a.localeCompare(b,'ja')),fallback,source};
-  if(!fallback)rememberStampCatalog(result);
-  stampCatalogCache=result;stampCatalogChecked=Date.now();return result;
- })();
- try{return await stampLoading;}finally{stampLoading=null;}
-}
-async function renderStampPanel(force=false){const panel=$('chat-stamp-panel'),grid=$('chat-stamp-grid'),status=$('chat-stamp-status'),reload=$('chat-stamp-reload');const gen=++stampRenderGeneration;grid.replaceChildren();status.textContent='スタンプを読み込み中…';reload.disabled=true;try{const {names,fallback,source}=await fetchStampCatalog(force);if(gen!==stampRenderGeneration)return;status.textContent=names.length?(fallback?'保存済みの一覧・予備スタンプを確認中（最新一覧を取得できませんでした）':(chatEdit?'交換するスタンプを選択して保存してください。':'スタンプをタップするとすぐに送信します。')):'利用可能なスタンプがありません。stampフォルダとGitHub Pagesの公開結果を確認してください。';let remaining=names.length,loaded=0;function settled(){if(gen!==stampRenderGeneration)return;if(--remaining===0){status.textContent=loaded?(fallback?'保存済み・予備のスタンプを表示中。最新一覧の取得は再取得でお試しください。':(chatEdit?'交換するスタンプを選択して保存してください。':'スタンプをタップするとすぐに送信します。')+(loaded<names.length?' 一部の画像が見つかりません。':'')):'画像が見つかりません。公開先の stamp フォルダ・画像・index.json を確認してください。';}}for(const name of names){const b=node('button','',grid);b.type='button';b.className='chat-stamp-choice';b.dataset.stamp=name;b.title=name;b.setAttribute('aria-label',name);b.disabled=true;const im=node('img','',b);im.alt=name;im.onload=()=>{if(gen!==stampRenderGeneration)return;loaded++;b.dataset.loaded='true';b.disabled=chatSending;settled();};im.onerror=()=>{b.hidden=true;settled();};b.onclick=()=>selectStamp(name);im.src=stampUrl(name);}chatShowStamp();}catch(e){if(gen===stampRenderGeneration)status.textContent='スタンプ一覧を取得できません。再取得してください。';console.warn(e);}finally{if(gen===stampRenderGeneration)reload.disabled=false;}}
-async function showStampPanel(){const panel=$('chat-stamp-panel');panel.hidden=!panel.hidden;$('chat-stamp-toggle').setAttribute('aria-expanded',String(!panel.hidden));if(panel.hidden)return;closeEmojiPanel();await renderStampPanel();}
-$('chat-stamp-reload').onclick=()=>{renderStampPanel(true);};
+async function fetchStampCatalog(){if(stampCatalog)return stampCatalog;if(stampLoading)return stampLoading;stampLoading=(async()=>{const [manifest,github]=await Promise.all([manifestStamps(),githubStamps()]);let names=[...(manifest||[]),...(github||[])];if(manifest===null&&!names.length)names=await directoryStamps()||[];const fallback=names.length===0&&manifest===null;if(fallback)names=bundledStampNames;return {names:[...new Set(names.filter(validStamp))].sort((a,b)=>a.localeCompare(b,'ja')),fallback};})();try{const result=await stampLoading;if(!result.fallback)stampCatalog=result;return result;}finally{stampLoading=null;}}
+async function renderStampPanel(){const panel=$('chat-stamp-panel'),grid=$('chat-stamp-grid'),status=$('chat-stamp-status'),reload=$('chat-stamp-reload');const gen=++stampRenderGeneration;grid.replaceChildren();status.textContent='スタンプを読み込み中…';reload.disabled=true;try{const {names,fallback}=await fetchStampCatalog();if(gen!==stampRenderGeneration)return;status.textContent=names.length?(fallback?'同梱スタンプを確認中（一覧を取得できませんでした）':(chatEdit?'交換するスタンプを選択して保存してください。':'スタンプをタップするとすぐに送信します。')):'stampフォルダに画像を追加し、index.jsonを更新してください。';let remaining=names.length,loaded=0;function settled(){if(gen!==stampRenderGeneration)return;if(--remaining===0){status.textContent=loaded?(fallback?'同梱スタンプを表示中。追加素材は index.json を公開してください。':(chatEdit?'交換するスタンプを選択して保存してください。':'スタンプをタップするとすぐに送信します。')+(loaded<names.length?' 一部の画像が見つかりません。':'')):'画像が見つかりません。公開先の stamp フォルダ・画像・index.json を確認してください。';}}for(const name of names){const b=node('button','',grid);b.type='button';b.className='chat-stamp-choice';b.dataset.stamp=name;b.title=name;b.setAttribute('aria-label',name);b.disabled=true;const im=node('img','',b);im.alt=name;im.onload=()=>{if(gen!==stampRenderGeneration)return;loaded++;b.dataset.loaded='true';b.disabled=chatSending;settled();};im.onerror=()=>{b.hidden=true;settled();};b.onclick=()=>selectStamp(name);im.src=stampUrl(name);}chatShowStamp();}catch(e){if(gen===stampRenderGeneration)status.textContent='スタンプ一覧を取得できません。再取得してください。';console.warn(e);}finally{if(gen===stampRenderGeneration)reload.disabled=false;}}
+async function showStampPanel(){const panel=$('chat-stamp-panel');panel.hidden=!panel.hidden;$('chat-stamp-toggle').setAttribute('aria-expanded',String(!panel.hidden));if(panel.hidden)return;stampCatalog=null;closeEmojiPanel();await renderStampPanel();}
+$('chat-stamp-reload').onclick=()=>{stampCatalog=null;renderStampPanel();};
 // Emoji are plain Unicode text, no Firestore schema or rules change.
 const chatEmojis=Array.from(new Set('😊 😀 😄 😂 🤣 🙂 🙃 😉 😍 🥰 😎 🤔 😅 😢 😭 😮 😳 😴 😇 🙏 👍 👎 👏 🙌 ✌️ 👋 💪 🤝 🫡 ❤️ 💙 💕 ✨ ⭐ 🌟 🎉 🎊 🎈 🎁 🔥 💯 ✅ ☑️ ❌ ⚠️ ❗ ❓ 💡 📌 📅 📝 📚 💻 ☕ 🍀 🌈 ☀️ ☁️ ☔ ⏰ 📞 📢 📩 🏫 🚃 🏃 🐱 🐶 🌸 🎵'.split(' ')));
 function closeEmojiPanel(){$('chat-emoji-panel').hidden=true;$('chat-emoji-toggle').setAttribute('aria-expanded','false');}
@@ -1710,15 +1668,15 @@ function renderAttendance(){if(currentRoom!==1&&currentRoom!==2)return;const rd=
 function renderAttTabs(){
   const rd=getAttData();const tabs=rd.attendanceTabs||[];const editable=isAttEditable();
   const bar=document.getElementById('att-tabs');
-  let html=tabs.map((t,i)=>`<button class="att-tab-btn${i===currentAttTab?' active':''}" onclick="switchAttTab(${i})">🖼️ ${escHtml(t.name||'画像'+(i+1))}</button>`).join('');
+  let html=tabs.map((t,i)=>`<button class="att-tab-btn${i===currentAttTab?' active':''}" onclick="switchAttTab(${i})">🖼️ ${escHtml(t.name||'出勤表'+(i+1))}</button>`).join('');
   if(editable)html+=`<button class="att-tab-add" onclick="addAttTab()">＋ タブ追加</button>`;
-  if(tabs.length===0&&!editable)html=`<span class="text-muted" style="padding:8px;">画像タブがありません</span>`;
+  if(tabs.length===0&&!editable)html=`<span class="text-muted" style="padding:8px;">出勤表がありません</span>`;
   bar.innerHTML=html;
 }
 function renderAttTabContent(){
   const rd=getAttData();const tabs=rd.attendanceTabs||[];const editable=isAttEditable();
   const cont=document.getElementById('att-contents');
-  if(tabs.length===0){cont.innerHTML=`<div class="empty-state" style="padding:20px 0;"><div class="icon">📂</div>画像タブがありません${editable?'<br><span style="font-size:0.75rem;">「＋ タブ追加」から作成してください</span>':''}</div>`;return;}
+  if(tabs.length===0){cont.innerHTML=`<div class="empty-state" style="padding:20px 0;"><div class="icon">📂</div>出勤表タブがありません${editable?'<br><span style="font-size:0.75rem;">「＋ タブ追加」から作成してください</span>':''}</div>`;return;}
   const tab=tabs[currentAttTab];if(!tab)return;
   const addedStr=tab.addedAt?new Date(tab.addedAt).toLocaleString('ja-JP',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
   const imgs=tab.images||[];
@@ -1736,11 +1694,11 @@ function renderAttTabContent(){
      toolbar=`<div class="att-tab-toolbar"><span class="tab-added-at" style="margin-left:0;">🕒 画像追加日時：${addedStr}</span></div>`;
   }
   const imgHtml=imgs.length===0?`<div class="text-muted" style="padding:8px;">画像がありません。${editable?'「画像を貼り付け」またはCtrl+Vで登録してください。':''}</div>`:imgs.map((s,i)=>`<div class="attendance-img-wrap" onclick="openLightbox(${currentAttTab},${i})"><img src="${s}" alt="出勤${i+1}">${editable?`<button class="attendance-img-del" onclick="event.stopPropagation();delAttImg(${currentAttTab},${i})">✕</button>`:''}</div>`).join('');
-  cont.innerHTML=`<div class="att-tab-content active">${toolbar}<div class="attendance-images">${imgHtml}</div>${editable?'<span class="text-muted">※ この画像タブを選択した状態で Ctrl+V を押すと画像が貼り付けられます</span>':''}</div>`;
+  cont.innerHTML=`<div class="att-tab-content active">${toolbar}<div class="attendance-images">${imgHtml}</div>${editable?'<span class="text-muted">※ この出勤表を選択した状態で Ctrl+V を押すと画像が貼り付けられます</span>':''}</div>`;
 }
 function switchAttTab(i){currentAttTab=i;renderAttTabs();renderAttTabContent();}
 window.switchAttTab=switchAttTab;
-async function addAttTab(){if(!isAttEditable())return;if(!R1.attendanceTabs)R1.attendanceTabs=[];const name=prompt('新しいタブの名前を入力してください',`画像${R1.attendanceTabs.length+1}`);if(name===null)return;R1.attendanceTabs.push({id:Date.now(),name:name.trim()||`画像${R1.attendanceTabs.length+1}`,addedAt:new Date().toISOString(),images:[]});currentAttTab=R1.attendanceTabs.length-1;if(!await saveR1('attendanceTabs'))return;renderAttendance();showToast('タブを追加しました');}
+async function addAttTab(){if(!isAttEditable())return;if(!R1.attendanceTabs)R1.attendanceTabs=[];const name=prompt('新しいタブの名前を入力してください',`出勤表${R1.attendanceTabs.length+1}`);if(name===null)return;R1.attendanceTabs.push({id:Date.now(),name:name.trim()||`出勤表${R1.attendanceTabs.length+1}`,addedAt:new Date().toISOString(),images:[]});currentAttTab=R1.attendanceTabs.length-1;if(!await saveR1('attendanceTabs'))return;renderAttendance();showToast('タブを追加しました');}
 window.addAttTab=addAttTab;
 async function renameAttTab(i){if(!isAttEditable())return;const tab=R1.attendanceTabs[i];if(!tab)return;const name=prompt('タブ名を入力してください',tab.name||'');if(name===null)return;tab.name=name.trim()||tab.name;if(!await saveR1('attendanceTabs'))return;renderAttendance();showToast('タブ名を変更しました');}
 window.renameAttTab=renameAttTab;
@@ -1748,7 +1706,7 @@ async function moveAttTab(i,dir){if(!isAttEditable())return;const arr=R1.attenda
 window.moveAttTab=moveAttTab;
 async function deleteAttTab(i){if(!isAttEditable())return;const tab=R1.attendanceTabs[i];if(!tab)return;if(!confirm(`タブ「${tab.name}」を削除しますか？（画像も削除されます）`))return;R1.attendanceTabs.splice(i,1);if(currentAttTab>=R1.attendanceTabs.length)currentAttTab=Math.max(0,R1.attendanceTabs.length-1);if(!await saveR1('attendanceTabs'))return;renderAttendance();showToast('タブを削除しました');}
 window.deleteAttTab=deleteAttTab;
-async function addImageToCurrentTab(dataUrl){if(!isAttEditable())return;if(!R1.attendanceTabs||R1.attendanceTabs.length===0){R1.attendanceTabs=[{id:Date.now(),name:'画像1',addedAt:new Date().toISOString(),images:[]}];currentAttTab=0;}const tab=R1.attendanceTabs[currentAttTab];if(!tab)return;tab.images.push(dataUrl);tab.addedAt=new Date().toISOString();if(!await saveR1('attendanceTabs'))return;renderAttendance();showToast('画像を登録しました');}
+async function addImageToCurrentTab(dataUrl){if(!isAttEditable())return;if(!R1.attendanceTabs||R1.attendanceTabs.length===0){R1.attendanceTabs=[{id:Date.now(),name:'出勤表1',addedAt:new Date().toISOString(),images:[]}];currentAttTab=0;}const tab=R1.attendanceTabs[currentAttTab];if(!tab)return;tab.images.push(dataUrl);tab.addedAt=new Date().toISOString();if(!await saveR1('attendanceTabs'))return;renderAttendance();showToast('画像を登録しました');}
 async function pasteAttendanceImage(){if(!isAttEditable())return;try{const items=await navigator.clipboard.read();let f=false;for(const it of items){for(const tp of it.types){if(tp.startsWith('image/')){const bl=await it.getType(tp);const rd=new FileReader();rd.onload=e=>addImageToCurrentTab(e.target.result);rd.readAsDataURL(bl);f=true;break;}}if(f)break;}if(!f)showToast('クリップボードに画像がありません');}catch(e){showToast('Ctrl+V で貼り付けてください');}}
 window.pasteAttendanceImage=pasteAttendanceImage;
 document.addEventListener('paste',e=>{if(!isAttEditable())return;const items=(e.clipboardData||window.clipboardData).items;for(const it of items){if(it.type.startsWith('image/')){const bl=it.getAsFile();const rd=new FileReader();rd.onload=ev=>addImageToCurrentTab(ev.target.result);rd.readAsDataURL(bl);e.preventDefault();break;}}});
@@ -1920,9 +1878,6 @@ function updateReserveButtons(){
     b2.href=`https://pcci-school.jp/count_sheet.aspx?yID=${nextY}&mID=${nextM}`;
   }
 }
-
-// Ver.2.3.13: prefetch the public stamp catalog without blocking authentication or TODO.
-void fetchStampCatalog().catch(e=>console.warn('stamp startup',e));
 </script>
 </body>
 </html>
