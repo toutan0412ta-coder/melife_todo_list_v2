@@ -128,7 +128,8 @@ service cloud.firestore {
    allow list: if signed() && chatParticipant(a,b) && request.query.limit != null && request.query.limit <= 50;
    allow create: if signed() && chatWriteAllowed(a,b,request.resource.data.senderRoomId,true)
     && request.resource.data.keys().hasAll(['senderRoomId','text','createdAt'])
-    && request.resource.data.keys().hasOnly(['senderRoomId','text','createdAt','author','authorRoomId','stamp','forceUnread'])
+    && request.resource.data.keys().hasOnly(['senderRoomId','text','createdAt','author','authorRoomId','stamp','forceUnread','senderDeviceId'])
+    && (!('senderDeviceId' in request.resource.data) || (request.resource.data.senderDeviceId is string && request.resource.data.senderDeviceId.matches('^[0-9a-f]{32}$')))
     && request.resource.data.get('forceUnread',false) is bool
     && chatContentValid(request.resource.data)
     && request.resource.data.createdAt == request.time;
