@@ -1,0 +1,18 @@
+{
+  "stamps": [
+    {
+      "name": "ok.png",
+      "width": 160,
+      "height": 160,
+      "frames": 1,
+      "revision": "05461d8883f76588"
+    },
+    {
+      "name": "thanks.gif",
+      "width": 160,
+      "height": 160,
+      "frames": 8,
+      "revision": "727b32a1b421314d"
+    }
+  ]
+}

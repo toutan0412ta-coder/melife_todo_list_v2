@@ -1,0 +1,115 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function signed(){return request.auth != null;}
+  function me(){return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;}
+  function enabled(){return signed() && me().active == true;}
+  function directory(id){return get(/databases/$(database)/documents/directory/$(id)).data;}
+  function admin(){return enabled() && me().role == 'admin';}
+  function own(id){return enabled() && me().role == 'room' && me().roomId == id;}
+  function assigned(id){return id in me().get('adminLinks', {});}
+  function readable(id){return enabled() && directory(id).active == true && (admin() || own(id) || (me().role == 'room' && (assigned(id) || (me().get('selfLink', '') == id && directory(id).shareable == true))));}
+  function writable(id){return own(id) && directory(id).active == true;}
+  function backupId(id){return id.matches('^[a-z0-9_-]+_bk$');}
+  function mineBackup(id){return enabled() && me().role == 'room' && id == me().roomId + '_bk';}
+  function editBackup(id){return enabled() && me().role == 'room' && (mineBackup(id) || (request.resource.data.id is string && id == request.resource.data.id + '_bk' && writable(request.resource.data.id)));}
+  function selfChange(uid){
+   let old = resource.data;
+   let next = request.resource.data;
+   let id = next.selfLink;
+   return enabled() && request.auth.uid == uid && old.role == 'room'
+    && next.diff(old).affectedKeys().hasOnly(['selfLink','links'])
+    && id is string && next.links is map && next.links.size() <= 6
+    && (id == '' || (id.matches('^[a-z0-9_-]{1,64}$') && id != old.roomId && directory(id).active == true && directory(id).shareable == true))
+    && ((id == '' || id in old.adminLinks) ? next.links == old.adminLinks :
+        (next.links.diff(old.adminLinks).affectedKeys().hasOnly([id]) && next.links[id] == 'read' && next.links.size() == old.adminLinks.size()+1));
+  }
+  match /users/{uid} {
+   allow get: if (signed() && request.auth.uid == uid) || admin();
+   allow list,create: if admin();
+   allow update: if admin() || selfChange(uid);
+   allow delete: if false;
+  }
+  match /directory/{id} {allow get: if enabled(); allow list,create,update: if admin(); allow delete: if false;}
+  // Only own room and system administrator can read private fields.
+  function todoMirrorMatches(id){
+   let mirror = getAfter(/databases/$(database)/documents/roomTodos/$(id)).data;
+   return mirror.id == id && mirror.todos == request.resource.data.todos;
+  }
+  match /rooms/{id} {
+   allow get: if admin() || (!backupId(id) && writable(id)) || (backupId(id) && mineBackup(id));
+   allow create: if (admin() && !backupId(id) && request.resource.data.id == id && todoMirrorMatches(id)) || (backupId(id) && editBackup(id));
+   allow update: if (!backupId(id) && (admin() || writable(id)) && request.resource.data.id == id
+     && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['todos']) || todoMirrorMatches(id))) || (backupId(id) && editBackup(id));
+   allow list,delete: if false;
+  }
+  match /roomTodos/{id} {
+   allow get: if admin() || readable(id);
+   allow list,delete: if false;
+   allow create,update: if (admin() || writable(id))
+     && request.resource.data.keys().hasOnly(['id','todos'])
+     && request.resource.data.keys().hasAll(['id','todos'])
+     && request.resource.data.id == id && request.resource.data.todos is list
+     && request.resource.data.todos == getAfter(/databases/$(database)/documents/rooms/$(id)).data.todos;
+  }
+  // Chat authorization is independent of TODO editing permissions.
+  function chatOwnPeer(a,b){
+   return me().roomId == a ? b : a;
+  }
+  function chatParticipant(a,b){
+   let u = me();
+   let peer = chatOwnPeer(a,b);
+   return enabled() && u.role == 'room' && a != b && (u.roomId == a || u.roomId == b)
+    && u.links is map && u.links.size() == 1 && peer in u.links
+    && directory(u.roomId).active == true && readable(peer);
+  }
+  function chatReciprocal(a,b){
+   let peer = chatOwnPeer(a,b);
+   let peerUid = directory(peer).uid;
+   let other = get(/databases/$(database)/documents/users/$(peerUid)).data;
+   let ownId = me().roomId;
+   return other.active == true && other.role == 'room' && other.roomId == peer
+    && other.links is map && other.links.size() == 1 && ownId in other.links
+    && (ownId in other.adminLinks || (other.selfLink == ownId && directory(ownId).shareable == true));
+  }
+  function chatAuthorAllowed(){
+   let m = request.resource.data;
+   let settings = get(/databases/$(database)/documents/rooms/$(me().roomId)).data.settings;
+   let legacy = settings.get('instructors', []);
+   return m.author is string && m.author.size() > 0 && m.author.size() <= 100
+    && (legacy is list && settings.keys().hasAny(['instructors']) ? m.author in legacy :
+        m.author in [settings.get('inst1',''), settings.get('inst2',''), settings.get('inst3',''), settings.get('inst4','')]);
+  }
+  // Stamp files are names only (no URL or path). Empty stamp = text-only.
+  function chatStampValid(m){
+   let name = m.get('stamp','');
+   return name is string && (name == '' || (name.matches('^[A-Za-z0-9_ぁ-んァ-ヶ一-龯ー-][A-Za-z0-9_ .ぁ-んァ-ヶ一-龯ー-]{0,115}[.]([pP][nN][gG]|[gG][iI][fF]|[jJ][pP][eE]?[gG]|[wW][eE][bB][pP])$') && !name.matches('.*[.][.].*')));
+  }
+  function chatContentValid(m){
+   return m.text is string && m.text.size() <= 1000 && chatStampValid(m)
+    && (m.text.size() > 0 || m.get('stamp','') != '');
+  }
+  match /chats/{a}/peers/{b}/messages/{messageId} {
+   allow get: if signed() && chatParticipant(a,b);
+   allow list: if signed() && chatParticipant(a,b) && request.query.limit != null && request.query.limit <= 50;
+   allow create: if signed() && chatParticipant(a,b) && chatReciprocal(a,b)
+    && request.resource.data.keys().hasAll(['senderRoomId','text','createdAt'])
+    && request.resource.data.keys().hasOnly(['senderRoomId','text','createdAt','author','stamp'])
+    && (!('author' in request.resource.data) || chatAuthorAllowed())
+    && request.resource.data.senderRoomId == me().roomId
+    && chatContentValid(request.resource.data)
+    && request.resource.data.createdAt == request.time;
+   // Shared classroom account: only the originating classroom may modify its messages.
+   // Author, sender and original time cannot be modified.
+   allow update: if signed() && chatParticipant(a,b) && chatReciprocal(a,b)
+    && resource.data.senderRoomId == me().roomId
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','stamp','editedAt'])
+    && request.resource.data.keys().hasAll(['senderRoomId','text','createdAt','editedAt'])
+    && chatContentValid(request.resource.data)
+    && request.resource.data.editedAt == request.time;
+   allow delete: if signed() && chatParticipant(a,b) && chatReciprocal(a,b)
+    && resource.data.senderRoomId == me().roomId;
+  }
+  match /backups/{id} {allow get: if admin() || mineBackup(id); allow create,update: if editBackup(id); allow list,delete: if false;}
+ }
+}
