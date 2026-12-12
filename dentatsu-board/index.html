@@ -439,8 +439,7 @@ details.spec .in{padding:0 15px 14px;font-size:12.5px;color:var(--ink-2);line-he
 
 
   /* --- 行編集・登録済み一覧 --- */
-  .tbl tbody tr[data-row]{cursor:pointer}
-    border:1px solid #D8CDB6;border-radius:5px;background:linear-gradient(180deg,#FFFDF7,#F1EADA);color:#7A6A4F;
+      border:1px solid #D8CDB6;border-radius:5px;background:linear-gradient(180deg,#FFFDF7,#F1EADA);color:#7A6A4F;
     font-size:11px;line-height:1;cursor:pointer;vertical-align:middle;padding:0}
   #boardAdd{flex:none}
   #noticePaneList{margin-top:20px;border-top:1px solid #DED4BE;padding-top:16px}
@@ -642,17 +641,6 @@ details.spec .in{padding:0 15px 14px;font-size:12.5px;color:var(--ink-2);line-he
       </div>
     </section>
 
-    <!-- 添付ファイル（Firebase Storage） -->
-    <section class="card c-set sec" id="sec-drive">
-      <div class="card-head">
-        <h2>添付ファイルの保存先（Firebase Storage）</h2>
-        <span class="sub">登録時に自動アップロードされます</span>
-      </div>
-      <div class="card-body">
-        <div class="note">新規登録モーダルの「伝達事項」タブでファイルを指定すると、Firebase Storage の <code>attachments/</code> にアップロードされ、ダウンロードURLが自動で添付リンクになります。</div>
-      </div>
-    </section>
-
     <!-- 添付ファイル（Google Drive / GAS） -->
     <section class="card c-set sec" id="sec-drive">
       <div class="card-head">
@@ -667,7 +655,7 @@ details.spec .in{padding:0 15px 14px;font-size:12.5px;color:var(--ink-2);line-he
             <button class="btn" type="button" id="testGas">接続テスト</button>
             <button class="btn btn-primary" type="button" id="saveGas">保存</button>
           </div>
-          <div class="hint" id="gasHint">未設定（未設定のままファイルを添付すると Firebase Storage を使います）</div>
+          <div class="hint" id="gasHint">未設定（GAS未設定の場合、添付はリンク手入力になります）</div>
         </div>
         <details class="spec">
           <summary>設定手順（Google Apps Script）</summary>
@@ -701,12 +689,17 @@ details.spec .in{padding:0 15px 14px;font-size:12.5px;color:var(--ink-2);line-he
           <summary>初回設定（Firebase コンソールでの操作）</summary>
           <div class="in">
             ① Firebase コンソール（console.firebase.google.com）でプロジェクト <code>melife-part-time-data</code> を開く<br>
-            ② 「Firestore Database」を作成 → 下記のルールを設定<br>
-            ③ 「Storage」を作成 → 下記のルールを設定<br><br>
+            ② 左メニュー「構築 → Firestore Database」を開き「データベースを作成」<br>
+            ③ ロケーションは <code>asia-northeast1</code>（東京）推奨・モードは「本番環境で開始」を選んで作成<br>
+            ④ 「ルール」タブに下記を貼り付けて「公開」<br><br>
             <b>Firestore のルール：</b><br>
-            <code>match /dentatsu_board/{doc} { allow read, write: if true; }</code><br><br>
-            <b>Storage のルール（既存の rules に追加）：</b><br>
-            <code>match /attachments/{file} { allow read, write: if true; }</code><br><br>
+            <code>rules_version = '2';</code><br>
+            <code>service cloud.firestore {</code><br>
+            <code>&nbsp;&nbsp;match /databases/{database}/documents {</code><br>
+            <code>&nbsp;&nbsp;&nbsp;&nbsp;match /dentatsu_board/{doc} { allow read, write: if true; }</code><br>
+            <code>&nbsp;&nbsp;}</code><br>
+            <code>}</code><br><br>
+            ※ 添付ファイルは Google Drive（GAS）を使うため、Storage の作成は不要です。<br>
             ※ 上記は誰でもURL経由で読み書きできる設定です。限定したい場合は、後から Firebase Authentication（匿名認証）＋ルール制限へ変更できます。
           </div>
         </details>
@@ -861,7 +854,7 @@ details.spec .in{padding:0 15px 14px;font-size:12.5px;color:var(--ink-2);line-he
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<footer class="foot wrap">伝達ボード — データは Firebase（Firestore／Storage）に保存され、同じURLを開いた全端末で共有されます。</footer>
+<footer class="foot wrap">伝達ボード — データは Firebase（Firestore）に保存され、同じURLを開いた全端末で共有されます。</footer>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
@@ -897,22 +890,27 @@ const firebaseConfig = {
   appId: "1:516260260081:web:7ec332ba2a4e8faaf5a150"
 };
 let fsdb = null, fbStorage = null, fbDoc = null;
-let fbReady = false, fbError = "", lastLocalWrite = 0;
+let fbReady = false, fbError = "", lastLocalWrite = 0, lastSyncAt = 0, syncMsg = "";
 
 function initFirebase(){
   try{
     if(typeof firebase === "undefined") throw new Error("Firebase SDK を読み込めませんでした（ネットワークをご確認ください）");
     firebase.initializeApp(firebaseConfig);
     fsdb = firebase.firestore();
-    fbStorage = firebase.storage();
     fbDoc = fsdb.collection("dentatsu_board").doc("state");
-    fbReady = true;
+    fbReady = true; /* Firestore が初期化できれば同期は有効 */
   }catch(e){ fbError = e.message || String(e); }
+  try{ fbStorage = firebase.storage(); }catch(e){ fbStorage = null; } /* 添付はGAS(Google Drive)優先のため失敗は無視 */
+}
+function fmtClock(ts){
+  const d = new Date(ts), p = x => String(x).padStart(2,"0");
+  return p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());
 }
 function updateFbStatus(){
   const el = $("#fbStatus"); if(!el) return;
   if(!fbReady){ el.innerHTML = "<b>Firebase に接続できません：</b>" + esc(fbError) + "<br>この端末の保存内容（localStorage）だけで動作します。"; return; }
-  el.innerHTML = "<b>接続済み：</b>Firebase（" + esc(firebaseConfig.projectId) + "）の Firestore に保存し、同じURLを開いた全端末で自動同期されます。";
+  el.innerHTML = "<b>接続済み：</b>Firebase（" + esc(firebaseConfig.projectId) + "）の Firestore に保存し、同じURLを開いた全端末で自動同期されます。"
+    + (lastSyncAt ? '<br>最終同期：' + fmtClock(lastSyncAt) + (syncMsg ? '（' + esc(syncMsg) + '）' : '') : "");
 }
 
 /* ---------------- storage ---------------- */
@@ -956,16 +954,26 @@ async function persist(){
 function watchRemote(){
   if(!fbReady){ updateFbStatus(); return; }
   fbDoc.onSnapshot(snap=>{
+    lastSyncAt = Date.now();
     if(!snap.exists){
-      if(Date.now() - lastLocalWrite > 5000){ fbDoc.set(payload()).catch(()=>{}); }
+      /* Firestoreが空でも端末側にデータがあれば初回アップロードする */
+      if((state.notices.length || state.teachers.length || state.goals.length || state.shortages.length)
+          && Date.now() - lastLocalWrite > 5000){
+        lastLocalWrite = Date.now();
+        fbDoc.set(payload()).then(()=>{ syncMsg = "初回アップロード"; updateFbStatus(); }).catch(()=>{});
+      }
       return;
     }
-    if(Date.now() - lastLocalWrite < 4000) return;
+    if(Date.now() - lastLocalWrite < 2000) return;
     const s = snap.data();
+    if(Number(s.updatedAt||0) < Number(state.updatedAt||0)) return; /* 自分の方が新しいなら上書きしない */
+    syncMsg = "他端末の変更を反映";
     applyState(s);
     applyTitle(); renderBoard(); renderGoals(); renderLacks(); renderSettings();
+    updateFbStatus();
   }, (err)=>{
     fbError = err.message || String(err); fbReady = false; updateFbStatus();
+    toast("Firebase の監視が停止しました（" + fbError + "）");
   });
   updateFbStatus();
 }
@@ -1136,8 +1144,6 @@ $("#boardBody").addEventListener("click", async (e)=>{
     return;
   }
   if(e.target.closest(".td-check")) return;
-  const tr = e.target.closest("tr[data-row]");
-  if(tr){ openEdit(tr.dataset.row); }
 });
 $("#boardHead").addEventListener("click", (e)=>{
   const b = e.target.closest("[data-tsort]"); if(!b) return;
@@ -1424,7 +1430,7 @@ $("#postDelete").addEventListener("click", async ()=>{
 function gasHintText(){
   const u = (state.settings && state.settings.gasUrl) || "";
   const el = $("#gasHint"); if(!el) return;
-  el.textContent = u ? "設定済み：" + u : "未設定（未設定のままファイルを添付すると Firebase Storage を使います）";
+  el.textContent = u ? "設定済み：" + u : "未設定（GAS未設定の場合、添付はリンク手入力になります）";
 }
 $("#saveGas").addEventListener("click", async ()=>{
   const u = $("#setGas").value.trim();
@@ -1492,7 +1498,7 @@ $("#postSubmit").addEventListener("click", async ()=>{
   let uploaded = null;
   if(fi && fi.files && fi.files[0]){
     const gas = ((state.settings && state.settings.gasUrl) || "").trim();
-    if(!gas && !fbReady){
+    if(!gas && (!fbReady || !fbStorage)){
       toast("アップロード先が未設定です（設定 → 添付ファイルの保存先 でGASのURLを登録してください）");
       return;
     }
