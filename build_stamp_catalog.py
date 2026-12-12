@@ -48,7 +48,10 @@ def build(source, output=None):
             p = source / name
             if p.is_file() and not p.is_symlink():
                 shutil.copy2(p, output / name)
-        for p in source.glob('icon*.ico'):
+        extra = source / "dentatsu-board"
+        if extra.is_dir() and not extra.is_symlink():
+            shutil.copytree(extra, output / "dentatsu-board")
+        for p in source.glob("icon*.ico"):
             if p.is_file() and not p.is_symlink():
                 shutil.copy2(p, output / p.name)
         dest = output / 'stamp'
@@ -72,3 +75,4 @@ if __name__ == '__main__':
     parser.add_argument('--output', help='New deployment staging folder (optional)')
     args = parser.parse_args()
     build(args.source, args.output)
+
