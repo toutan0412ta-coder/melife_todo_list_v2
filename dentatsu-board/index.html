@@ -454,9 +454,36 @@ details.spec .in{padding:0 15px 14px;font-size:12.5px;color:var(--ink-2);line-he
   .nrow .p{flex:none}
   .nrow .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#2A251E}
   .nrow .b{flex:none;display:flex;gap:6px}
+
+/* ---------------- login gate ---------------- */
+#loginGate{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(160deg,#3E3428 0%,#5A4A32 55%,#3E3428 100%);padding:20px}
+#loginGate[hidden]{display:none}
+.login-card{width:100%;max-width:360px;background:#FFFDF7;border:1px solid #B3A488;border-radius:var(--r);
+  box-shadow:0 18px 40px rgba(0,0,0,.4);padding:34px 30px 28px;text-align:center}
+.login-mark{width:54px;height:54px;margin:0 auto 14px;border-radius:14px;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(180deg,var(--leather-2),var(--leather-3));color:#F3E8CF}
+.login-mark svg{width:28px;height:28px}
+.login-title{font-size:21px;font-weight:800;color:var(--ink);letter-spacing:.04em}
+.login-sub{font-size:13px;color:#8A8070;margin:6px 0 20px}
+.login-card .input{margin-bottom:12px;text-align:left}
+.login-msg{min-height:18px;font-size:13px;color:#C0392B;margin-top:10px;text-align:left}
 </style>
 </head>
 <body>
+
+<!-- ================= ログイン ================= -->
+<div id="loginGate" hidden>
+  <div class="login-card">
+    <div class="login-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+    <div class="login-title">伝達ボード</div>
+    <div class="login-sub">ID とパスワードを入力してください</div>
+    <input class="input" id="loginId" type="text" placeholder="ID" autocomplete="username">
+    <input class="input" id="loginPass" type="password" placeholder="パスワード" autocomplete="current-password">
+    <button class="btn btn-primary" id="loginBtn" type="button" style="width:100%">ログイン</button>
+    <div class="login-msg" id="loginMsg"></div>
+  </div>
+</div>
 
 <header class="topbar">
   <div class="wrap topbar-in">
@@ -560,6 +587,7 @@ details.spec .in{padding:0 15px 14px;font-size:12.5px;color:var(--ink-2);line-he
       <button data-scroll="sec-teach">講師管理</button>
       <button data-scroll="sec-notices">伝達事項の管理</button>
       <button data-scroll="sec-view">表示設定</button>
+      <button data-scroll="sec-auth">ログイン</button>
       <button data-scroll="sec-drive">添付（Google Drive）</button>
           <button data-scroll="sec-store">保存先（共有）</button>
       <button data-scroll="sec-backup">バックアップ</button>
@@ -707,6 +735,39 @@ details.spec .in{padding:0 15px 14px;font-size:12.5px;color:var(--ink-2);line-he
             ※ 上記は誰でもURL経由で読み書きできる設定です。限定したい場合は、後から Firebase Authentication（匿名認証）＋ルール制限へ変更できます。
           </div>
         </details>
+      </div>
+    </section>
+
+    <!-- ログイン設定 -->
+    <section class="card c-set sec" id="sec-auth">
+      <div class="card-head">
+        <h2>ログインIDとパスワード</h2>
+        <span class="sub">認証情報は Firestore に保存され、HTMLには記録されません</span>
+      </div>
+      <div class="card-body">
+        <div class="form-grid">
+          <div class="field">
+            <label for="setAuthCur">現在のパスワード <span style="color:#D96F6F">*</span></label>
+            <input class="input" id="setAuthCur" type="password" autocomplete="current-password">
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="setAuthId">新しいID</label>
+            <input class="input" id="setAuthId" type="text" autocomplete="username">
+          </div>
+          <div class="field">
+            <label for="setAuthPass">新しいパスワード</label>
+            <input class="input" id="setAuthPass" type="password" autocomplete="new-password">
+          </div>
+        </div>
+        <div class="form-foot">
+          <span class="hint">変更すると全端末のログイン情報が切り替わります。</span>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button class="btn" type="button" id="logoutBtn">ログアウト</button>
+            <button class="btn btn-primary" type="button" id="saveAuth">認証情報を更新</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1759,8 +1820,90 @@ $$(".settings-nav button").forEach(b=>{
   });
 });
 
+/* ---------------- login gate ---------------- */
+const AUTH_KEY = "dentatsu_auth_ok";
+const AUTH_USER_KEY = "dentatsu_auth_user";
+const AUTH_SALT = "denta#2026|";
+const AUTH_BOOT = {user:"umeda", hash:"e427410346a551cc771af3d92e014b5e13a9c20991726b0fee3389d2acfca75f"};
+const AUTH_REST = "https://firestore.googleapis.com/v1/projects/" + firebaseConfig.projectId +
+  "/databases/(default)/documents/dentatsu_board/auth?key=" + firebaseConfig.apiKey;
+
+async function sha256hex(str){
+  if(!(window.crypto && window.crypto.subtle)) throw new Error("この機能はhttps接続でのみ動作します");
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function readAuthDoc(){
+  const r = await fetch(AUTH_REST);
+  if(!r.ok) return null;
+  const j = await r.json();
+  const f = j.fields || {};
+  return {user:(f.user && f.user.stringValue) || "", hash:(f.passHash && f.passHash.stringValue) || ""};
+}
+async function writeAuthDoc(user, hash){
+  const r = await fetch(AUTH_REST, {method:"PATCH", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({fields:{user:{stringValue:user}, passHash:{stringValue:hash}}})});
+  if(!r.ok) throw new Error("認証情報の保存に失敗しました（HTTP " + r.status + "）");
+}
+function loginOk(id){
+  try{ localStorage.setItem(AUTH_KEY, "1"); localStorage.setItem(AUTH_USER_KEY, id); }catch(e){}
+  $("#loginGate").hidden = true;
+  realBoot();
+}
+async function tryLogin(){
+  const id = $("#loginId").value.trim(), pw = $("#loginPass").value;
+  const msg = $("#loginMsg");
+  msg.textContent = "";
+  if(!id || !pw){ msg.textContent = "ID とパスワードを入力してください"; return; }
+  $("#loginBtn").disabled = true;
+  try{
+    const h = await sha256hex(AUTH_SALT + id + ":" + pw);
+    const doc = await readAuthDoc();
+    if(!doc){
+      /* 認証ドキュメント未作成：初期ID/パスワードで自動作成 */
+      if(id === AUTH_BOOT.user && h === AUTH_BOOT.hash){
+        await writeAuthDoc(id, h);
+        loginOk(id); return;
+      }
+      msg.textContent = "ID またはパスワードが違います"; return;
+    }
+    if(id === doc.user && h === doc.hash){ loginOk(id); return; }
+    msg.textContent = "ID またはパスワードが違います";
+  }catch(e){
+    msg.textContent = "認証に失敗しました（" + e.message + "）";
+  }finally{
+    $("#loginBtn").disabled = false;
+  }
+}
+function showLogin(){
+  $("#loginGate").hidden = false;
+  $("#loginBtn").addEventListener("click", tryLogin);
+  $("#loginPass").addEventListener("keydown", e=>{ if(e.key === "Enter") tryLogin(); });
+  $("#loginId").addEventListener("keydown", e=>{ if(e.key === "Enter") $("#loginPass").focus(); });
+}
+
+/* ---------------- 設定：ログイン情報 ---------------- */
+$("#logoutBtn").addEventListener("click", ()=>{
+  try{ localStorage.removeItem(AUTH_KEY); localStorage.removeItem(AUTH_USER_KEY); }catch(e){}
+  location.reload();
+});
+$("#saveAuth").addEventListener("click", async ()=>{
+  const cur = $("#setAuthCur").value, id = $("#setAuthId").value.trim(), pw = $("#setAuthPass").value;
+  if(!cur || !id || !pw){ toast("現在のパスワードと新しいID・パスワードを入力してください"); return; }
+  try{
+    const doc = await readAuthDoc();
+    if(!doc){ toast("認証情報が未作成です"); return; }
+    const curH = await sha256hex(AUTH_SALT + (localStorage.getItem(AUTH_USER_KEY) || "") + ":" + cur);
+    if(curH !== doc.hash){ toast("現在のパスワードが違います"); return; }
+    await writeAuthDoc(id, await sha256hex(AUTH_SALT + id + ":" + pw));
+    try{ localStorage.setItem(AUTH_USER_KEY, id); }catch(e){}
+    $("#setAuthCur").value = ""; $("#setAuthId").value = ""; $("#setAuthPass").value = "";
+    toast("ログインIDとパスワードを更新しました");
+  }catch(e){ toast(e.message || String(e)); }
+});
+
 /* ---------------- boot ---------------- */
-async function boot(){
+async function realBoot(){
   initFirebase();
   applyState(loadLocal());
   applyTitle();
@@ -1775,10 +1918,9 @@ async function boot(){
   go("board");
   watchRemote();
 }
-boot();
+if(localStorage.getItem(AUTH_KEY) === "1"){ realBoot(); } else { showLogin(); }
 })();
 
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
