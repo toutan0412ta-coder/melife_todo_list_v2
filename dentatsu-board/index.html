@@ -129,7 +129,7 @@ main{padding:20px 0 80px}
 .card-body.flush{padding:0 0 6px}
 
 /* ---------------- 2枚並び ---------------- */
-.duo{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px;align-items:start}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:28px 0 20px;align-items:start}
 @media(max-width:1000px){.duo{grid-template-columns:1fr}}
 .duo .card{margin-bottom:0}
 
@@ -147,6 +147,11 @@ main{padding:20px 0 80px}
 .btn:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:inset 0 1px 0 #fff}
 .btn-sm{font-size:13px;padding:7px 13px}
 .btn-xs{font-size:12px;padding:5px 10px;border-radius:var(--r-sm)}
+.btn-notice{color:#FFF9EC;border-color:#5C2A5C;
+  background:linear-gradient(180deg,#8E4E8E,#6E346E);
+  box-shadow:0 2px 5px rgba(80,30,80,.35), inset 0 1px 0 rgba(255,255,255,.25)}
+.btn-notice:hover{filter:brightness(1.08)}
+.btn-notice:active{transform:translateY(2px);box-shadow:inset 0 3px 7px rgba(40,10,40,.5)}
 .btn-primary{color:#FFF9EC;border-color:#1B3A55;
   background:linear-gradient(180deg,#5D8DBA 0%,#3A6C99 48%,#24547F 100%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 2px 0 #1B3A55, 0 4px 8px rgba(30,45,65,.3);
@@ -171,8 +176,7 @@ main{padding:20px 0 80px}
 .input::placeholder,textarea::placeholder{color:#8A8070}
 .input:focus,.select:focus,textarea:focus{outline:0;border-color:var(--blue);
   box-shadow:inset 0 2px 4px rgba(90,78,52,.16), 0 0 0 3px rgba(46,92,138,.22)}
-textarea{min-height:96px;resize:vertical;line-height:1.75;background:
-  repeating-linear-gradient(180deg, transparent 0 27px, #EDE6D6 27px 28px), #FFFDF7}
+textarea{min-height:96px;resize:vertical;line-height:1.75;background:#FFFDF7}
 .select{appearance:none;cursor:pointer;padding-right:36px;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23463E30' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat:no-repeat;background-position:right 12px center;background-size:15px}
@@ -513,7 +517,7 @@ details.spec .in{padding:0 15px 14px;font-size:12.5px;color:var(--ink-2);line-he
           <span><i style="background:linear-gradient(145deg,#8FD3C0,#63BB9F)"></i>確認済　✓</span>
         </span>
         <span class="grow"></span>
-        <button class="btn btn-primary" id="boardAdd" type="button">＋ 伝達事項を追加</button>
+        <button class="btn btn-notice" id="boardAdd" type="button">＋追加</button>
         <span class="boardmeta" id="boardMeta">—</span>
       </div>
       <div class="toolbar">
